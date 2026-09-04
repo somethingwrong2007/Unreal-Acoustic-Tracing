@@ -1,9 +1,9 @@
 # Acoustic Tracing (UE Plugin)
 
 Real-time, CPU-only acoustic tracing for Unreal Engine. It computes early
-reflections and a parametric late-reverb estimate for sounds moving through
-indoor environments — designed for first-person drone/FPV scenarios where the
-geometry around the listener changes every frame.
+reflections and a parametric late-reverb estimate for sounds in dynamic,
+geometry-rich environments, updating continuously as the listener and sounds
+move.
 
 No hardware ray tracing (DXR/Lumen) is required. Ray casts run on the engine's
 async collision workers.
