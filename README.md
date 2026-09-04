@@ -5,9 +5,6 @@ reflections and a parametric late-reverb estimate for sounds in dynamic,
 geometry-rich environments, updating continuously as the listener and sounds
 move.
 
-No hardware ray tracing (DXR/Lumen) is required. Ray casts run on the engine's
-async collision workers.
-
 ---
 
 ## What it does
@@ -56,15 +53,101 @@ implemented entirely on CPU collision queries.
 
 ## Quick start
 
-1. Open **Project Settings → Plugins → Acoustic Tracing** and confirm
-   **Enabled** is on. The three reverb submix fields already point at the
-   submixes shipped with the plugin
-   (`/AcousticTracing/SoundEffects/AudioTracingSubMix{Short,Mid,Long}Tail`).
-2. For every sound you want to trace, its **Attenuation** asset must use
-   **Spatialization Method = HRTF** and have **Source Data Override** enabled.
-   (This is what makes the active sound visible to the tracer.)
-3. (Optional) Assign acoustic materials to your meshes — see below.
-4. In game, run `AcousticTracing.ShowDebug 1` to inspect the traced paths.
+### 1. Enable the plugin and verify its defaults
+
+Open **Project Settings → Plugins → Acoustic Tracing** (category
+*Acoustic Tracing*) and confirm:
+
+- **Enabled** is checked.
+- Under **Reverb Submixes**, the Short / Mid / Long paths point at the submixes
+  shipped with the plugin:
+  `/AcousticTracing/SoundEffects/AudioTracingSubMixShortTail`,
+  `...MidTail`, `...LongTail`. If these fields are empty (an old config
+  override), clear the corresponding keys from `DefaultGame.ini` and reopen the
+  editor so the defaults apply.
+
+The plugin is a world subsystem — it starts tracing automatically in any level
+that has an audio listener (a Player Controller) and at least one qualifying
+sound. Nothing needs to be placed in the level.
+
+### 2. Make a sound traceable
+
+Tracing is driven by the sound's **Attenuation** asset, not by the sound asset
+itself. For every sound you want to affect (gunshots, impacts, motors, other
+vehicles, ambient emitters):
+
+1. Create (or reuse) a `SoundAttenuation` asset.
+2. In its details:
+   - Turn **Attenuation** on.
+   - Under *Spatialization*: enable **Spatialization**, set **Spatialization
+     Algorithm = HRTF**.
+   - Enable **Source Data Override**.
+3. Assign that attenuation asset to the sound:
+   - **Sound asset**: set *Attenuation Settings* on the `USoundBase`.
+   - **Audio Component / MetaSound source**: override the attenuation on the
+     component (`Attenuation Settings → Override Attenuation`) and enable the
+     two flags there as well.
+   - If you play a sound with an *attenuation settings override* that keeps
+     these two flags, it is traced too.
+
+Only active sounds whose attenuation uses HRTF spatialization **and** source
+data override are traced — anything else (no attenuation, another spatialization
+algorithm, no override) is ignored and plays normally, which also gives you a
+cheap way to exclude unimportant ambience from the tracing budget.
+
+Both one-shots (first shot of a burst included) and looping sources are
+supported. The tracer keeps up to `MaxActiveSoundSources` nearest qualifying
+sounds.
+
+### 3. Assign acoustic materials (optional, recommended)
+
+Without any assignment, every surface uses the *Fallback* values from the
+project settings. To make surfaces behave differently:
+
+- **One mesh asset, all instances** (easiest): select the `StaticMesh` in the
+  Content Browser → right-click → **Acoustic Tracing → Assign Acoustic Sound
+  Material...** → pick a material → OK. Multi-select works. (You can also open
+  the mesh → Details → Advanced → Asset User Data → "+" → Acoustic Sound
+  Material.)
+- **One primitive only**: add an `AcousticSoundMaterialComponent` to that
+  `StaticMeshComponent` and set its material (or fill the custom values
+  directly).
+- Create materials under *Miscellaneous → Data Asset → Acoustic Sound
+  Material* (see the preset table in the *Acoustic materials* section).
+
+Per-instance component values win over mesh-asset values, which win over the
+fallbacks.
+
+### 4. Verify in-game
+
+Run these in the game console (during PIE or a packaged build):
+
+- `AcousticTracing.ShowDebug 1` — draws the traced reflection taps, multi-bounce
+  chains and (when prediction is on) the predicted sound positions.
+- `AcousticTracing.LogTaps 1` — logs per-sound `RT60`, `ReverbGain`,
+  `frac/ceil/cov/conf` (enclosure metrics), `scale` and the tap list once per
+  second.
+
+Sane indoor values to look for: `scale` near 1.0 inside a room, near 0.15 in an
+open field, `ReverbGain` in the −3…0 dB range indoors, and a stable `RT60` after
+the first few frames. If nothing is traced at all, re-check step 2.
+
+Use `AcousticTracing.Enabled 0` / `1` to A/B the difference live.
+
+### 5. Tune for your content
+
+Good starting points, then adjust from the *Project settings reference* below:
+
+| Scene type | Ray Count | Max Reflection Depth | Notes |
+| --- | --- | --- | --- |
+| Small rooms / corridors | 32–48 | 2 | Depth 2 fills in the early tail. |
+| Large halls / gyms | 48 | 2–3 | The frame accumulator stabilizes RT60. |
+| Open outdoor gameplay | 24–32 | 1–2 | Enclosure detection suppresses false room reverb. |
+| CPU-sensitive builds | 24 | 1–2 | Adaptive rate + prediction already reduce cost. |
+
+If an individual sound sounds wrong, start from its volume and attenuation curve
+first — the plugin intentionally leaves the direct path to the engine's own
+attenuation.
 
 ---
 
