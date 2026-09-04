@@ -10,6 +10,8 @@
 #include "GameFramework/Pawn.h"
 #include "Materials/MaterialInterface.h"
 #include "Engine/World.h"
+#include "Engine/StaticMesh.h"
+#include "Sound/AcousticSoundMaterialUserData.h"
 
 namespace AcousticTraceEngineLocal
 {
@@ -70,6 +72,7 @@ FAcousticMaterial FAcousticTraceEngine::ResolveMaterial(const FHitResult& InHit,
 	Material.ScatteringFactor = InContext.FallbackScatteringFactor;
 	Material.AbsorptionCoefficient = InContext.FallbackAbsorptionCoefficient;
 
+	bool bCustomDataApplied = false;
 	if (UPrimitiveComponent* Primitive = InHit.GetComponent())
 	{
 		const FCustomPrimitiveData& CustomData = Primitive->GetCustomPrimitiveData();
@@ -84,6 +87,27 @@ FAcousticMaterial FAcousticTraceEngine::ResolveMaterial(const FHitResult& InHit,
 				Material.ScatteringFactor = FMath::Clamp(PackedScattering - 1.f, 0.f, 1.f);
 				Material.ReflectionFactor = FMath::Clamp(CustomData.Data[StartIndex + 1], 0.f, 1.f);
 				Material.AbsorptionCoefficient = FMath::Clamp(CustomData.Data[StartIndex + 2], 0.f, 1.f);
+				bCustomDataApplied = true;
+			}
+		}
+	}
+
+	// Asset-level override: UAcousticSoundMaterialUserData attached to the
+	// static mesh asset (Details -> Advanced -> Asset User Data). Every instance
+	// of the mesh shares it without a per-component setup. Per-instance custom
+	// data above takes priority; the asset-level values win over the fallbacks.
+	if (!bCustomDataApplied)
+	{
+		if (UStaticMeshComponent* StaticMeshComp = Cast<UStaticMeshComponent>(InHit.GetComponent()))
+		{
+			if (UStaticMesh* Mesh = StaticMeshComp->GetStaticMesh())
+			{
+				if (const UAcousticSoundMaterialUserData* UserData = Mesh->GetAssetUserData<UAcousticSoundMaterialUserData>())
+				{
+					Material.ReflectionFactor = FMath::Clamp(UserData->ReflectionFactor, 0.f, 1.f);
+					Material.ScatteringFactor = FMath::Clamp(UserData->ScatteringFactor, 0.f, 1.f);
+					Material.AbsorptionCoefficient = FMath::Clamp(UserData->AbsorptionCoefficient, 0.f, 1.f);
+				}
 			}
 		}
 	}

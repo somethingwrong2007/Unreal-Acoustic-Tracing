@@ -1242,12 +1242,12 @@ void UAcousticTracingWorldSubsystem::DrawDebugVisualization()
 					GetWorld(),
 					Start,
 					End,
-					4.f,
+					3.f,
 					LineColor,
 					false,
 					0.f,
 					0,
-					0.f);
+					0.5f);
 			}
 		}
 	}
@@ -1278,7 +1278,7 @@ void UAcousticTracingWorldSubsystem::DrawBounceChains(FAcousticAsyncFrame& InFra
 		// The chains are only redrawn at the trace rate (10-25 Hz), so give the
 		// lines a lifetime longer than one trace frame — otherwise consecutive
 		// frames strobe and the deeper legs flicker.
-		constexpr float ChainLifeTime = 0.15f;
+		constexpr float ChainLifeTime = 0.1f;
 		FVector Prev = FirstHit.ImpactPoint;
 		DrawDebugLine(World, Prev, SecondHit.ImpactPoint, FColor::Yellow, false, ChainLifeTime, 0, 0.5f);
 		Prev = SecondHit.ImpactPoint;
