@@ -20,14 +20,6 @@ namespace AcousticTraceEngineLocal
 	constexpr float ReverbHistogramTimeBin = 0.01f;
 	constexpr float ReverbHistogramTailTime = 2.f;
 
-	// Calibration of the absolute-energy reverb gain: the traced 1-2 bounces
-	// cannot capture the full late tail, so a reference room (all rays hitting
-	// reflective surfaces a few meters away) is boosted well above its raw
-	// measured energy. The boost is applied in full only when the space is
-	// enclosed (see EnclosureBoostDb below), so open fields and scattered
-	// foliage do not pick it up.
-	constexpr float ReverbGainCalibrationDb = 7.f;
-
 	// Restart the cross-frame energy-field accumulation when the listener or the
 	// sound moves more than this (cm): the old field no longer describes the
 	// room, so Steam Audio starts a fresh field instead of blending stale data.
@@ -1350,10 +1342,18 @@ void FAcousticTraceEngine::EstimateReverb(const TArray<FAcousticTracedPath>& InP
 		InOutAccumulator.Reset(NumBins);
 		return;
 	}
-	// The calibration boost is fully applied in enclosed spaces (EnclosureScale
-	// ~ 1) and fades out as the space opens up, so outdoor reflections stay at
-	// the low level the absolute energy already gives them.
-	const float EnclosureBoostDb = ReverbGainCalibrationDb * FMath::Max(InEnclosureScale, 0.f);
+	// Diffuse-field boost. In a steady reverberant room the late field builds up
+	// to R/(1-R) times the first-order energy (R = measured average surface
+	// reflection), so the send follows the room's materials instead of a fixed
+	// calibration: reflective rooms (metal/concrete) get a stronger tail,
+	// absorptive ones (carpet) a weaker one. The factor is applied in full only
+	// when the space is enclosed (EnclosureScale ~ 1) and fades out in open air,
+	// which the absolute energy already suppresses.
+	const float AverageReflection = FMath::Clamp(
+		EnergyWeightedReflection / FMath::Max(ReflectionEnergySum, 1e-4f), 0.f, 0.98f);
+	const float DiffuseFieldBoostDb = 10.f * FMath::LogX(10.f,
+		AverageReflection / FMath::Max(1.f - AverageReflection, 1e-3f));
+	const float EnclosureBoostDb = DiffuseFieldBoostDb * FMath::Max(InEnclosureScale, 0.f);
 	OutReverbGainDb = FMath::Clamp(
 		10.f * FMath::LogX(10.f, AbsoluteEnergyPerRay) + EnclosureBoostDb + ReverbScaleDb,
 		-30.f, 0.f);
@@ -1408,7 +1408,6 @@ void FAcousticTraceEngine::EstimateReverb(const TArray<FAcousticTracedPath>& InP
 	// drops 25 dB, typical of large halls): fall back to the Sabine room model
 	// from the measured mean free path and average surface absorption.
 	const float MedianFirstHitDistance = MedianFirstHitDistanceCm / 100.f; // meters
-	const float AverageReflection = FMath::Clamp(EnergyWeightedReflection / ReflectionEnergySum, 0.f, 0.98f);
 	const float AverageAbsorption = FMath::Max(1.f - AverageReflection, 0.01f);
 	OutRT60 = FMath::Clamp(0.161f * MedianFirstHitDistance / (4.f * AverageAbsorption), 0.05f, 10.f);
 }

@@ -25,7 +25,7 @@ UAcousticTracingSettings::UAcousticTracingSettings()
 
 	DirectSoundGain = 0.f;
 	EarlyReflectionGain = 0.f;
-	ReverbGain = 5.f;
+	ReverbGain = 0.f;
 	ReverbTimeMultiplier = 1.f;
 
 	FallbackReflectionFactor = 0.9f;
